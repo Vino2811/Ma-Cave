@@ -13,7 +13,7 @@
 <nav class="nav"><button class="active" data-tab="home">Accueil</button><button data-tab="wait">À ranger</button><button data-tab="cellar">Plan de cave</button><button data-tab="stock">Inventaire</button><button data-tab="consumed">Consommées</button></nav>
 <div class="backup"><button class="btn light" onclick="exportBackup()">Sauvegarder / envoyer au Mac</button><button class="btn light" onclick="$('backupFile').click()">Importer une sauvegarde</button><input id="backupFile" type="file" accept=".json,application/json" hidden onchange="importBackup(event)"></div>
 <section id="home" class="panel"><div class="section-head"><div><h2>Vue d’ensemble</h2><p>Un aperçu de ta collection.</p></div><button class="btn" onclick="newBottle()">＋ Ajouter</button></div><div class="grid"><div class="card"><h3>Répartition par couleur</h3><div id="colorStats"></div></div><div class="card"><h3>Par région</h3><div id="regionStats"></div></div></div><div class="hint" style="margin-top:12px">Tes données et tes photos restent sur cet appareil. Fais régulièrement une sauvegarde et envoie-la sur ton Mac avec AirDrop.</div></section>
-<section id="wait" class="panel hidden"><div class="section-head"><div><h2>Bouteilles à ranger</h2><p>Touche une bouteille pour ouvrir et modifier sa fiche, ou utilise le bouton pour la ranger.</p></div><button class="btn" onclick="newBottle()">＋ Ajouter</button></div><div id="waitList" class="grid"></div></section>
+<section id="wait" class="panel hidden"><div class="section-head"><div><h2>Bouteilles à ranger</h2><p>Ouvre chaque fiche pour modifier la bouteille et choisir son emplacement dans la cave.</p></div><button class="btn" onclick="newBottle()">＋ Ajouter</button></div><div id="waitList" class="grid"></div></section>
 <section id="cellar" class="panel hidden"><div class="section-head"><div><h2>Plan de cave</h2><p>Fais défiler horizontalement pour voir les casiers.</p></div></div><div class="legend"><span>⚫ Libre</span><span>🔴 Rouge</span><span>🟢 Blanc</span><span>🌸 Rosé</span><span>🟠 Moelleux</span></div><div id="cellarMap" class="zone-columns"></div></section>
 <section id="stock" class="panel hidden"><div class="section-head"><div><h2>Inventaire</h2><p>Bouteilles rangées dans les casiers.</p></div></div><input id="searchStock" class="search" placeholder="Rechercher un vin, un producteur…"><div id="stockList"></div></section>
 <section id="consumed" class="panel hidden"><div class="section-head"><div><h2>Bouteilles consommées</h2><p>Ton historique de dégustation.</p></div></div><input id="searchConsumed" class="search" placeholder="Rechercher…"><div id="consumedList"></div></section>
@@ -24,7 +24,12 @@
 <div class="field"><label>Couleur / style</label><select name="color"><option>Blanc</option><option>Rouge</option><option>Rosé</option><option>Moelleux</option><option>Liquoreux</option><option>Effervescent</option><option>Spiritueux</option><option>Autre</option></select></div><div class="field"><label>Millésime</label><input name="vintage"></div>
 <div class="field"><label>Contenance</label><select name="volume"><option>75 cl</option><option>37,5 cl</option><option>50 cl</option><option>1 L</option><option>1,5 L – Magnum</option><option>Autre</option></select></div><div class="field"><label>Prix d’achat (€)</label><input name="purchasePrice" type="number" min="0" step=".01"></div>
 <div class="field"><label>Valeur estimée (€)</label><input name="estimatedValue" type="number" min="0" step=".01"></div><div class="field"><label>Photo</label><input name="photoFile" type="file" accept="image/*"><div class="sub">Sur iPhone, tu pourras prendre une photo ou choisir une image dans ta photothèque.</div></div>
-<div class="field full"><label>Notes</label><textarea name="notes"></textarea></div></div><div class="actions"><button class="btn" type="submit">Enregistrer</button><button type="button" class="btn light" onclick="closeModal()">Annuler</button></div></form></div></div><div id="toast" class="toast"></div>
+<div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+<div class="field full"><label>Casier / zone</label><select name="zone" id="zoneSelect"><option value="">À ranger — aucun casier attribué</option></select></div>
+<div class="field"><label>Étagère</label><select name="shelf" id="shelfSelect" disabled><option value="">Choisir d'abord un casier</option></select></div>
+<div class="field"><label>Place sur l'étagère</label><select name="position" id="positionSelect" disabled><option value="">Choisir d'abord une étagère</option></select></div>
+<div class="field full"><div class="sub">Laisse le casier sur « À ranger » pour ne pas attribuer d'emplacement. Les places déjà occupées ne seront pas proposées.</div></div>
+</div><div class="actions"><button class="btn" type="submit">Enregistrer</button><button type="button" class="btn light" onclick="closeModal()">Annuler</button></div></form></div></div><div id="toast" class="toast"></div>
 <script>
 const ZONES=[
 ["Bourgogne",7,"horizontal"],["Alsace",3,"terre"],["Casier libre – photo 1",8,"horizontal"],["Bordeaux",7,"horizontal"],["Jura et Savoie",3,"terre"],
@@ -44,7 +49,7 @@ function occupied(zone,s){return stock.filter(b=>b.zone===zone&&b.shelf===s).map
 function card(b,waiting){
 const id=Number(b.id);
 const openAttrs=waiting?'role="button" tabindex="0" onclick="editBottle('+id+')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();editBottle('+id+')}" style="cursor:pointer"':'';
-return '<article class="card" '+openAttrs+'><div class="bottle">'+(b.photo?'<img src="'+b.photo+'" alt="Photo de '+esc(b.name)+'">':'<div style="width:78px;height:108px;border-radius:10px;background:#eee;display:grid;place-items:center;font-size:30px">🍷</div>')+'<div><h3>'+esc(b.name)+'</h3><div class="sub">'+esc(b.producer)+' · '+esc(b.region)+' · '+esc(b.vintage)+'</div><span class="tag"><i class="dot '+colorClass(b.color)+'"></i>'+esc(b.color)+'</span><span class="tag">'+esc(b.country)+'</span>'+(waiting?'':'<div class="sub" style="margin-top:8px">'+esc(b.zone)+' · '+esc(b.shelf)+' · '+esc(b.position)+'</div>')+'</div></div><div class="actions">'+(waiting?'<button class="btn light" type="button" onclick="event.stopPropagation();editBottle('+id+')">Ouvrir / modifier la fiche</button><button class="btn" type="button" onclick="event.stopPropagation();placeBottle('+id+')">Ranger cette bouteille</button>':'<button class="btn light" type="button" onclick="editBottle('+id+')">Modifier</button><button class="btn gold" type="button" onclick="consume('+id+')">Consommée</button>')+'</div>'+(waiting?'<div class="sub" style="margin-top:8px">Tu peux aussi toucher directement cette carte pour ouvrir sa fiche.</div>':'')+'</article>'
+return '<article class="card" '+openAttrs+'><div class="bottle">'+(b.photo?'<img src="'+b.photo+'" alt="Photo de '+esc(b.name)+'">':'<div style="width:78px;height:108px;border-radius:10px;background:#eee;display:grid;place-items:center;font-size:30px">🍷</div>')+'<div><h3>'+esc(b.name)+'</h3><div class="sub">'+esc(b.producer)+' · '+esc(b.region)+' · '+esc(b.vintage)+'</div><span class="tag"><i class="dot '+colorClass(b.color)+'"></i>'+esc(b.color)+'</span><span class="tag">'+esc(b.country)+'</span>'+(waiting?'':'<div class="sub" style="margin-top:8px">'+esc(b.zone)+' · '+esc(b.shelf)+' · '+esc(b.position)+'</div>')+'</div></div><div class="actions">'+(waiting?'<button class="btn light" type="button" onclick="event.stopPropagation();editBottle('+id+')">Ouvrir la fiche</button>':'<button class="btn light" type="button" onclick="editBottle('+id+')">Modifier</button><button class="btn gold" type="button" onclick="consume('+id+')">Consommée</button>')+'</div>'+(waiting?'<div class="sub" style="margin-top:8px">Touchez la carte ou « Ouvrir la fiche » pour modifier les informations et choisir un emplacement.</div>':'')+'</article>'
 }
 function render(){const all=[...pending,...stock];$("total").textContent=all.length;$("waiting").textContent=pending.length;$("regions").textContent=new Set(all.map(b=>b.region).filter(Boolean)).size;
 let colors={Rouge:0,Blanc:0,Rosé:0,Autre:0};all.forEach(b=>{if(colors[b.color]!==undefined)colors[b.color]++;else colors.Autre++});$("colorStats").innerHTML=Object.entries(colors).map(([k,v])=>'<div style="display:flex;justify-content:space-between;padding:7px 0"><span>'+k+'</span><b>'+v+'</b></div>').join("");
@@ -55,11 +60,69 @@ function renderStock(){const q=($("searchStock").value||"").toLowerCase();const 
 function renderConsumed(){const q=($("searchConsumed").value||"").toLowerCase();const a=consumed.filter(b=>[b.name,b.producer,b.region].join(" ").toLowerCase().includes(q));$("consumedList").innerHTML=a.map(b=>'<article class="card" style="margin-bottom:10px"><b>'+esc(b.name)+'</b><div class="sub">'+esc(b.producer)+' · '+esc(b.vintage)+' · '+esc(b.consumedAt||"")+'</div><p>'+esc(b.tastingReview||"")+'</p><textarea placeholder="Avis de dégustation…" onchange="review('+b.id+',this.value)">'+esc(b.tastingReview||"")+'</textarea><div class="actions"><button class="btn light" onclick="returnBottle('+b.id+')">Remettre en cave</button></div></article>').join("")||'<div class="empty">Aucune bouteille consommée.</div>'}
 function showTab(tab){document.querySelectorAll(".panel").forEach(x=>x.classList.toggle("hidden",x.id!==tab));document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));}
 document.querySelectorAll(".nav button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));$("searchStock").oninput=renderStock;$("searchConsumed").oninput=renderConsumed;
-function newBottle(){const f=$("bottleForm");f.reset();f.elements.id.value="";$("modalTitle").textContent="Nouvelle bouteille";$("editModal").classList.add("open")}
-function editBottle(id){const b=pending.find(x=>x.id===id)||stock.find(x=>x.id===id);if(!b)return;const f=$("bottleForm");f.reset();$("modalTitle").textContent="Fiche bouteille";Object.entries(b).forEach(([k,v])=>{if(f.elements[k]&&k!=="photo")f.elements[k].value=v??""});f.elements.id.value=id;$("editModal").classList.add("open")}
+function editingBottleId(){return Number($("bottleForm").elements.id.value)||null}
+function updatePositionOptions(selected="",bottleId=null){
+const zone=$("zoneSelect").value,shelf=$("shelfSelect").value,select=$("positionSelect");
+select.innerHTML='<option value="">Choisir une place</option>';
+const cap=capacity(zone,shelf);
+if(!zone||!shelf||!cap){select.disabled=true;return}
+const occupiedByOthers=stock.filter(x=>Number(x.id)!==Number(bottleId)&&x.zone===zone&&x.shelf===shelf).map(x=>Number(x.position));
+for(let p=1;p<=cap;p++){if(!occupiedByOthers.includes(p)||Number(selected)===p){const opt=document.createElement("option");opt.value=String(p);opt.textContent=String(p)+(occupiedByOthers.includes(p)?" — emplacement actuel":"");select.appendChild(opt)}}
+select.disabled=false;
+if(selected&&[...select.options].some(o=>o.value===String(selected)))select.value=String(selected);
+}
+function updateShelfOptions(selected="",bottleId=null){
+const zone=$("zoneSelect").value,shelfSelect=$("shelfSelect");
+shelfSelect.innerHTML='<option value="">Choisir une étagère</option>';
+if(!zone){shelfSelect.disabled=true;$("positionSelect").innerHTML='<option value="">Choisir d’abord une étagère</option>';$("positionSelect").disabled=true;return}
+for(const letter of shelves(zone)){const opt=document.createElement("option");opt.value=letter;opt.textContent=letter;shelfSelect.appendChild(opt)}
+shelfSelect.disabled=false;
+if(selected&&shelves(zone).includes(selected))shelfSelect.value=selected;
+updatePositionOptions("",bottleId);
+}
+function initLocationFields(b={}){
+const zoneSelect=$("zoneSelect"),f=$("bottleForm");
+zoneSelect.innerHTML='<option value="">À ranger — aucun casier attribué</option>'+ZONES.map(z=>'<option value="'+esc(z[0])+'">'+esc(z[0])+'</option>').join("");
+zoneSelect.value=b.zone||"";
+updateShelfOptions(b.shelf||"",b.id||editingBottleId());
+if(b.shelf)$("shelfSelect").value=b.shelf;
+updatePositionOptions(b.position||"",b.id||editingBottleId());
+}
+$("zoneSelect").addEventListener("change",()=>updateShelfOptions("",editingBottleId()));
+$("shelfSelect").addEventListener("change",()=>updatePositionOptions("",editingBottleId()));
+function newBottle(){const f=$("bottleForm");f.reset();f.elements.id.value="";$("modalTitle").textContent="Nouvelle bouteille";initLocationFields();$("editModal").classList.add("open")}
+function editBottle(id){const b=pending.find(x=>Number(x.id)===Number(id))||stock.find(x=>Number(x.id)===Number(id));if(!b)return;const f=$("bottleForm");f.reset();$("modalTitle").textContent="Fiche bouteille";Object.entries(b).forEach(([k,v])=>{if(f.elements[k]&&k!=="photo")f.elements[k].value=v??""});f.elements.id.value=id;initLocationFields(b);$("editModal").classList.add("open")}
 function closeModal(){$("editModal").classList.remove("open")}
-$("bottleForm").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries()),file=f.elements.photoFile.files[0],id=Number(d.id),old=id?(pending.find(x=>x.id===id)||stock.find(x=>x.id===id)):null;let photo=old?.photo||"";if(file)photo=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});let b={...old,name:d.name,producer:d.producer,country:d.country||"France",region:d.region,color:d.color,vintage:d.vintage,volume:d.volume||"75 cl",purchasePrice:d.purchasePrice,estimatedValue:d.estimatedValue,notes:d.notes,status:old?.status||"pending",photo};if(id){if(pending.some(x=>x.id===id))pending=pending.map(x=>x.id===id?b:x);else stock=stock.map(x=>x.id===id?b:x)}else{b.id=nextId++;pending.unshift(b)}save();closeModal();toast("Bouteille enregistrée.")}
-function placeBottle(id){const b=pending.find(x=>x.id===id);if(!b)return;const choices=ZONES.map(z=>z[0]).join("\n");const zone=prompt("Casier :\n"+choices);if(!zone)return;if(!ZONES.some(z=>z[0]===zone)){toast("Casier non reconnu.");return}const avail=shelves(zone);const shelf=prompt("Étagère disponible : "+avail.join(", "));if(!shelf)return;const cap=capacity(zone,shelf);if(!cap){toast("Étagère indisponible.");return}const used=occupied(zone,shelf);const free=Array.from({length:cap},(_,i)=>i+1).filter(x=>!used.includes(x));if(!free.length){toast("Cette étagère est pleine.");return}const proposed=prompt("Position libre : "+free.join(", "),String(free[0]));if(proposed===null)return;const pos=Number(proposed);if(!free.includes(pos)){toast("Cette position n'est pas disponible.");return}stock.push({...b,zone,shelf,position:pos,status:"cellar"});pending=pending.filter(x=>x.id!==id);save();toast("Bouteille rangée.");showTab("cellar")}
+$("bottleForm").onsubmit=async e=>{
+e.preventDefault();
+const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries()),file=f.elements.photoFile.files[0],id=Number(d.id)||null;
+const wasPending=id?pending.some(x=>Number(x.id)===id):true;
+const old=id?(pending.find(x=>Number(x.id)===id)||stock.find(x=>Number(x.id)===id)):null;
+let photo=old?.photo||"";
+if(file)photo=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});
+const zone=d.zone||"",shelf=d.shelf||"",position=Number(d.position)||0;
+if(zone){
+if(!ZONES.some(z=>z[0]===zone)||!shelves(zone).includes(shelf)||!position||position>capacity(zone,shelf)){toast("Choisis un casier, une étagère et une place valides.");return}
+const conflict=stock.some(x=>Number(x.id)!==Number(id)&&x.zone===zone&&x.shelf===shelf&&Number(x.position)===position);
+if(conflict){toast("Cette place est déjà occupée. Choisis une autre position.");return}
+}
+const b={...old,id:old?.id||id||nextId++,name:d.name,producer:d.producer,country:d.country||"France",region:d.region,color:d.color,vintage:d.vintage,volume:d.volume||"75 cl",purchasePrice:d.purchasePrice,estimatedValue:d.estimatedValue,notes:d.notes,photo};
+if(zone){
+b.zone=zone;b.shelf=shelf;b.position=position;b.status="cellar";
+pending=pending.filter(x=>Number(x.id)!==Number(b.id));
+const existingIndex=stock.findIndex(x=>Number(x.id)===Number(b.id));
+if(existingIndex>=0)stock[existingIndex]=b;else stock.push(b);
+toast("Emplacement enregistré : "+zone+", étagère "+shelf+", place "+position+".");
+}else{
+delete b.zone;delete b.shelf;delete b.position;b.status="pending";
+stock=stock.filter(x=>Number(x.id)!==Number(b.id));
+const existingIndex=pending.findIndex(x=>Number(x.id)===Number(b.id));
+if(existingIndex>=0)pending[existingIndex]=b;else pending.unshift(b);
+toast("Fiche enregistrée. Bouteille conservée dans « À ranger ».");
+}
+save();closeModal();
+if(zone)showTab("cellar");else showTab("wait");
+}
 function consume(id){const b=stock.find(x=>x.id===id);if(!b||!confirm("Confirmer que cette bouteille a été consommée ?"))return;consumed.unshift({...b,consumedAt:new Date().toLocaleDateString("fr-FR"),status:"consumed"});stock=stock.filter(x=>x.id!==id);save();toast("Bouteille déplacée dans l'historique.")}
 function review(id,value){const b=consumed.find(x=>x.id===id);if(b){b.tastingReview=value;persist().catch(console.error)}}
 function returnBottle(id){const b=consumed.find(x=>x.id===id);if(!b)return;const used=occupied(b.zone,b.shelf);if(used.includes(Number(b.position))){toast("La place d'origine est occupée.");return}stock.push({...b,status:"cellar"});consumed=consumed.filter(x=>x.id!==id);save()}
