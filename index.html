@@ -226,6 +226,7 @@ function importLot(event){
 const file=event.target.files?.[0];if(!file)return;
 const reader=new FileReader();
 reader.onload=()=>{
+event.target.value="";
 try{
 const d=JSON.parse(reader.result);
 if(d.app!=="Ma Cave"||d.type!=="addition"||!d.batchId||!Array.isArray(d.bottles)||!d.bottles.length)throw Error("format");
