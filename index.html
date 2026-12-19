@@ -44,7 +44,7 @@
 </style></head><body><main class="app">
 <header class="hero"><div class="eyebrow">Carnet de cave · édition personnelle</div><h1>Ma Cave</h1><p>Ta collection, ses emplacements et ton historique de dégustation.</p><div class="stats"><div class="stat"><b id="total">0</b><span>Bouteilles</span></div><div class="stat"><b id="waiting">0</b><span>À ranger</span></div><div class="stat"><b id="regions">0</b><span>Régions</span></div></div></header>
 <nav class="nav"><button class="active" data-tab="home">Accueil</button><button data-tab="wait">À ranger</button><button data-tab="cellar">Plan de cave</button><button data-tab="stock">Inventaire</button><button data-tab="consumed">Consommées</button></nav>
-<div class="backup"><button class="btn light" onclick="exportBackup()">Sauvegarder / envoyer au Mac</button><button class="btn light" onclick="$('backupFile').click()">Importer une sauvegarde</button><input id="backupFile" type="file" accept=".json,application/json" hidden onchange="importBackup(event)"></div>
+<div class="backup"><button class="btn light" onclick="exportBackup()">Sauvegarder / envoyer au Mac</button><button class="btn light" onclick="$('backupFile').click()">Importer une sauvegarde</button><input id="backupFile" type="file" accept=".json,application/json" hidden onchange="importBackup(event)"><button class="btn" onclick="$('lotFile').click()">＋ Ajouter un lot de bouteilles</button><input id="lotFile" type="file" accept=".json,application/json" hidden onchange="importLot(event)"></div>
 <section id="home" class="panel"><div class="section-head"><div><h2>Vue d’ensemble</h2><p>Un aperçu de ta collection.</p></div><button class="btn" onclick="newBottle()">＋ Ajouter</button></div><div class="grid"><div class="card"><h3>Répartition par couleur</h3><div id="colorStats"></div></div><div class="card"><h3>Par région</h3><div id="regionStats"></div></div></div><div class="hint" style="margin-top:12px">Tes données et tes photos restent sur cet appareil. Fais régulièrement une sauvegarde et envoie-la sur ton Mac avec AirDrop.</div></section>
 <section id="wait" class="panel hidden"><div class="section-head"><div><h2>Bouteilles à ranger</h2><p>Ouvre chaque fiche pour modifier la bouteille et choisir son emplacement dans la cave.</p></div><button class="btn" onclick="newBottle()">＋ Ajouter</button></div><div id="waitList" class="grid"></div></section>
 <section id="cellar" class="panel hidden"><div class="section-head"><div><h2>Plan de cave</h2><p>Fais défiler horizontalement pour voir les casiers.</p></div></div><div class="legend"><span><i class="legend-swatch free"></i>Libre</span><span><i class="legend-swatch red"></i>Rouge</span><span><i class="legend-swatch white"></i>Blanc</span><span><i class="legend-swatch rose"></i>Rosé</span><span><i class="legend-swatch amber"></i>Moelleux</span><span><i class="legend-swatch blue"></i>Mousseux</span><span><i class="legend-swatch black"></i>Spiritueux</span></div><div id="cellarMap" class="zone-columns"></div></section>
@@ -67,11 +67,11 @@
 const ZONES=[
 ["Bourgogne",7,"horizontal"],["Alsace",3,"terre"],["Casier libre – photo 1",8,"horizontal"],["Bordeaux",7,"horizontal"],["Jura et Savoie",3,"terre"],
 ["Vallée du Rhône et Sud-Ouest",7,"horizontal"],["Reste du monde",8,"horizontal"],["Casier libre – photo 3",6,"horizontal"],["Magnums",5,"magnum"],["Champagne",5,"champagne"]];
-const $=id=>document.getElementById(id);let pending=[],stock=[],consumed=[],nextId=1,dbPromise;
+const $=id=>document.getElementById(id);let pending=[],stock=[],consumed=[],lotImports=[],nextId=1,dbPromise;
 const DB="ma-cave-offline-v1";
 function openDB(){if(!indexedDB) return Promise.reject(Error("IndexedDB indisponible"));if(!dbPromise)dbPromise=new Promise((res,rej)=>{const q=indexedDB.open(DB,1);q.onupgradeneeded=()=>q.result.createObjectStore("state");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});return dbPromise}
-async function load(){try{const db=await openDB();const state=await new Promise((res,rej)=>{const q=db.transaction("state").objectStore("state").get("current");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});if(state){pending=state.pending||[];stock=state.stock||[];consumed=state.consumed||[]}}catch(e){toast("Stockage local indisponible : garde une sauvegarde exportée.");console.error(e)}nextId=Math.max(1,...[...pending,...stock,...consumed].map(b=>Number(b.id)||0))+1;render()}
-async function persist(){const state={pending,stock,consumed,updatedAt:new Date().toISOString()};const db=await openDB();await new Promise((res,rej)=>{const tx=db.transaction("state","readwrite");tx.objectStore("state").put(state,"current");tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+async function load(){try{const db=await openDB();const state=await new Promise((res,rej)=>{const q=db.transaction("state").objectStore("state").get("current");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});if(state){pending=state.pending||[];stock=state.stock||[];consumed=state.consumed||[];lotImports=state.lotImports||[]}}catch(e){toast("Stockage local indisponible : garde une sauvegarde exportée.");console.error(e)}nextId=Math.max(1,...[...pending,...stock,...consumed].map(b=>Number(b.id)||0))+1;render()}
+async function persist(){const state={pending,stock,consumed,lotImports,updatedAt:new Date().toISOString()};const db=await openDB();await new Promise((res,rej)=>{const tx=db.transaction("state","readwrite");tx.objectStore("state").put(state,"current");tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 function save(){render();persist().catch(e=>{console.error(e);toast("Sauvegarde auto impossible : exporte immédiatement une copie.")})}
 function toast(s){const t=$("toast");t.textContent=s;t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",3000)}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -219,9 +219,38 @@ if(zone)showTab("cellar");else showTab("wait");
 function consume(id){const b=stock.find(x=>Number(x.id)===Number(id));if(!b||!confirm("Confirmer que cette bouteille a été consommée ?"))return;consumed.unshift({...b,consumedAt:new Date().toLocaleDateString("fr-FR"),status:"consumed"});stock=stock.filter(x=>Number(x.id)!==Number(id));closeBottleDetail();closeModal();save();showTab("consumed");toast("Bouteille déplacée dans l'historique. L'emplacement est libéré.")}
 function review(id,value){const b=consumed.find(x=>x.id===id);if(b){b.tastingReview=value;persist().catch(console.error)}}
 function returnBottle(id){const b=consumed.find(x=>x.id===id);if(!b)return;const used=occupied(b.zone,b.shelf);if(used.includes(Number(b.position))){toast("La place d'origine est occupée.");return}stock.push({...b,status:"cellar"});consumed=consumed.filter(x=>x.id!==id);save()}
-function backupPayload(){return {app:"Ma Cave",version:2,exportedAt:new Date().toISOString(),zones:ZONES,pending,stock,consumed}}
+function backupPayload(){return {app:"Ma Cave",version:2,exportedAt:new Date().toISOString(),zones:ZONES,pending,stock,consumed,lotImports}}
 async function exportBackup(){const blob=new Blob([JSON.stringify(backupPayload())],{type:"application/json"}),name="Ma_Cave_sauvegarde_"+new Date().toISOString().slice(0,10)+".json";if(navigator.share&&typeof File!=="undefined"){try{const f=new File([blob],name,{type:"application/json"});await navigator.share({files:[f],title:"Sauvegarde Ma Cave",text:"Copie de sécurité de ma cave"});return}catch(e){if(e.name==="AbortError")return}}const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)}
-function importBackup(event){const file=event.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const d=JSON.parse(reader.result);if(!Array.isArray(d.pending)||!Array.isArray(d.stock)||!Array.isArray(d.consumed))throw Error("format");if(!confirm("Importer cette sauvegarde remplacera les données locales. Continuer ?"))return;pending=d.pending;stock=d.stock;consumed=d.consumed;nextId=Math.max(1,...[...pending,...stock,...consumed].map(b=>Number(b.id)||0))+1;save();toast("Sauvegarde importée.")}catch(e){toast("Fichier invalide : aucune donnée remplacée.")}event.target.value=""};reader.onerror=()=>toast("Lecture du fichier impossible.");reader.readAsText(file)}
+function importBackup(event){const file=event.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const d=JSON.parse(reader.result);if(!Array.isArray(d.pending)||!Array.isArray(d.stock)||!Array.isArray(d.consumed))throw Error("format");if(!confirm("Importer cette sauvegarde remplacera les données locales. Continuer ?"))return;pending=d.pending;stock=d.stock;consumed=d.consumed;lotImports=d.lotImports||[];nextId=Math.max(1,...[...pending,...stock,...consumed].map(b=>Number(b.id)||0))+1;save();toast("Sauvegarde importée.")}catch(e){toast("Fichier invalide : aucune donnée remplacée.")}event.target.value=""};reader.onerror=()=>toast("Lecture du fichier impossible.");reader.readAsText(file)}
+function importLot(event){
+const file=event.target.files?.[0];if(!file)return;
+const reader=new FileReader();
+reader.onload=()=>{
+try{
+const d=JSON.parse(reader.result);
+if(d.app!=="Ma Cave"||d.type!=="addition"||!d.batchId||!Array.isArray(d.bottles)||!d.bottles.length)throw Error("format");
+if(lotImports.includes(d.batchId)){toast("Ce lot a déjà été ajouté : aucune bouteille dupliquée.");return}
+if(!confirm("Ajouter "+d.bottles.length+" bouteille(s) à « À ranger » sans modifier les bouteilles déjà présentes ?"))return;
+const additions=d.bottles.map(source=>{
+if(!source||typeof source.name!=="string"||!source.name.trim())throw Error("bouteille sans nom");
+const bottle={...source,id:nextId++,status:"pending"};
+delete bottle.zone;delete bottle.shelf;delete bottle.position;
+return bottle;
+});
+pending.unshift(...additions);
+lotImports.push(d.batchId);
+save();
+showTab("wait");
+toast(additions.length+" bouteille(s) ajoutée(s) dans « À ranger ». Aucune donnée existante remplacée.");
+}catch(e){
+console.error(e);
+toast(e.message==="bouteille sans nom"?"Lot invalide : une bouteille n’a pas de nom.":"Fichier de lot invalide : aucune donnée modifiée.");
+}
+event.target.value="";
+};
+reader.onerror=()=>{toast("Lecture du fichier impossible.");event.target.value=""};
+reader.readAsText(file);
+}
 if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register("./sw.js").catch(console.warn);
 load();
 </script></body></html>
